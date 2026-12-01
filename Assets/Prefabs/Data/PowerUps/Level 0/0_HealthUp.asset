@@ -34,9 +34,10 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  costPerLevel: 0a0000000000000014000000000000001e00000000000000
-  CurrentLevel: 0
+  costPerLevel: b80b00000000000030750000000000001e00000000000000
+  CurrentLevel: 1
   isPercentage: 1
+  bonusMode: 0
   upgradeValues:
   - 0
   - 30

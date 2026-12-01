@@ -1,11 +1,12 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Localization.Settings;
 using UnityEngine.UI;
+using Newtonsoft.Json.Linq;
+
 public class CharacterSelectionManager : MonoBehaviour
 {
     public List<CharacterSelectionButton> characterButtons = new List<CharacterSelectionButton>();
@@ -26,6 +27,9 @@ public class CharacterSelectionManager : MonoBehaviour
     public GameObject ConfirmButton;
     public Image icon;
     public Image Skillicon;
+    [SerializeField] private TMP_Text actionButtonLabel;
+    [SerializeField] private UnityEngine.Localization.LocalizedString purchaseLabel;
+    [SerializeField] private UnityEngine.Localization.LocalizedString confirmLabel;
 
     [SerializeField]private JobDataSO selectedTargetJob;
     private CharacterSelectionButton characterSelectionButton;
@@ -35,21 +39,20 @@ public class CharacterSelectionManager : MonoBehaviour
     private string saveFilePath;
     private CharacterScriptableObject currentCharacterInfo;
     [SerializeField] private JobTreePanelUI jobTreePanel;
+    public bool CanChangePurchases { get; private set; } // 구매 환불 -> 저장 허가
 
     private void Awake()
     {
-        // Set the save file path
-        saveFilePath = Path.Combine(Application.persistentDataPath, "CharacterData.json");
-        LoadCharacterData();
-
         if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
+            return;
         }
-        else
-        {
-            Instance = this;
-        }
+
+        Instance = this;
+        saveFilePath = Path.Combine(Application.persistentDataPath, "CharacterData.json");
+        var cached = SaveLoadManager.Instance?.SessionPurchases;
+        if (cached != null) ApplyPurchases(cached);
     }
     private void OnDestroy()
     {
@@ -146,9 +149,7 @@ public class CharacterSelectionManager : MonoBehaviour
         }
 
         DrawSkillInfo();
-        //BuyButtons.SetActive(!info.purchased);
-        if (ConfirmButton != null)
-            ConfirmButton.SetActive(info.purchased);
+        RefreshCharacterActionButton();
     }
     public void ExtractionMainStat(List<StatEntry> baseStats)
     {
@@ -210,93 +211,112 @@ public class CharacterSelectionManager : MonoBehaviour
     }
     public void Purchase()
     {
-        if (PlayerStats.Instance == null || characterSelectionButton == null || characterSelectionButton.characterInfo == null)
+        PurchaseCharacter(characterSelectionButton);
+    }
+
+    public void PurchaseCharacter(CharacterSelectionButton button)
+    {
+        if (PlayerStats.Instance == null || button == null || button.characterInfo == null || !CanChangePurchases ||
+            !characterList.Contains(button.characterInfo))
         {
             Debug.LogWarning("[CharacterSelectionManager] Cannot purchase character because required data is missing.");
             return;
         }
-
-        if (PlayerStats.Instance.TrySpendGold(characterSelectionButton.characterInfo.costPerLevel))
+        if (LoadScreenManager.Instance == null || button.characterInfo.purchased)
+            return;
+        if (PlayerStats.Instance.TrySpendGold(button.characterInfo.costPerLevel))
         {
-            characterSelectionButton.characterInfo.purchased = true;
-            if (characterSelectionButton.CardIcon != null)
-                characterSelectionButton.CardIcon.color = Color.white;
-            if (BuyButtons != null)
-                BuyButtons.SetActive(false);
+            button.characterInfo.purchased = true;
+            if (button.CardIcon != null)
+                button.CardIcon.color = Color.white;
+                
+            RefreshCharacterActionButton();
+            LoadScreenManager.Instance.SavePlayerAction();
         }
     }
-    public void SaveCharacterData()
+    public CharacterPurchaseData[] CapturePurchases()
     {
-        if (characterList == null || characterList.Count == 0)
-        {
-            Debug.LogError("Character list is empty or not assigned.");
-            return;
-        }
-
-        List<CharacterSaveData> saveDataList = new List<CharacterSaveData>();
-
-        // Populate the save data list
+        if (!CanChangePurchases || characterList == null || characterList.Count == 0)
+            return null;
+        var rows = new List<CharacterPurchaseData>();
         foreach (var character in characterList)
         {
-            if (character == null)
-            {
-                Debug.LogWarning("A CharacterScriptableObject in the list is null. Skipping.");
-                continue;
-            }
-
-            saveDataList.Add(new CharacterSaveData
-            {
-                CharacterName = character.CharacterName,
-                purchased = character.purchased
-            });
+            if (character == null) return null;
+            rows.Add(new CharacterPurchaseData { characterId = character.Id, purchased = character.purchased });
         }
-
-        // Convert the save data to JSON and write to file
-        string json = JsonUtility.ToJson(new SaveDataWrapper<CharacterSaveData> { data = saveDataList }, true);
-        File.WriteAllText(saveFilePath, json);
-
-        DevLog.Log("Character data saved to " + saveFilePath);
+        return rows.ToArray();
     }
 
-    /// <summary>
-    /// Loads the character data from a JSON file.
-    /// </summary>
-    public void LoadCharacterData()
+    public void ApplyPurchases(CharacterPurchaseData[] rows)
     {
-        if (characterList == null || characterList.Count == 0)
+        var values = new Dictionary<int, bool>();
+        foreach (var row in rows) values.Add(row.characterId, row.purchased);
+        foreach (var character in characterList)
         {
-            Debug.LogWarning("[CharacterSelectionManager] Character list is empty. Character save data cannot be applied.");
-            return;
+            if (character == null) continue;
+            character.purchased = values.TryGetValue(character.Id, out var owned)
+                ? owned : character.InitiallyPurchased;
         }
+        CanChangePurchases = true;
+        RefreshPurchaseIcons();
+    }
 
-        if (!File.Exists(saveFilePath))
+    private void RefreshPurchaseIcons()
+    {
+        foreach (var button in characterButtons)
+            if (button != null && button.CardIcon != null && button.characterInfo != null)
+                button.CardIcon.color = button.characterInfo.purchased ? Color.white : Color.black;
+        RefreshCharacterActionButton();
+    }
+
+    public void LoadLegacyPurchases()
+    {
+        CanChangePurchases = false;
+        if (characterList == null || characterList.Count == 0) return;
+        ApplyPurchases(System.Array.Empty<CharacterPurchaseData>());
+        CanChangePurchases = false;
+
+        var purchases = new Dictionary<string, bool>(System.StringComparer.Ordinal);
+        try
         {
-            Debug.LogWarning("Save file not found. No data to load.");
-            return;
-        }
+            var root = JObject.Parse(File.ReadAllText(saveFilePath));
+            if (!(root["data"] is JArray entries))
+                throw new InvalidDataException("data 배열이 없습니다.");
 
-        // Read JSON data from the file
-        string json = File.ReadAllText(saveFilePath);
-        var saveDataWrapper = JsonUtility.FromJson<SaveDataWrapper<CharacterSaveData>>(json);
-
-        if (saveDataWrapper?.data == null)
-        {
-            Debug.LogError("Failed to load character data. Save file might be corrupted.");
-            return;
-        }
-
-        // Update the ScriptableObjects based on the saved data
-        foreach (var saveData in saveDataWrapper.data)
-        {
-            foreach (var character in characterList)
+            foreach (var entry in entries)
             {
-                if (character != null && character.CharacterName == saveData.CharacterName)
-                {
-                    character.purchased = saveData.purchased;
-                    DevLog.Log($"Loaded {character.CharacterName}: purchased = {character.purchased}");
-                }
+                if (!(entry is JObject row) ||
+                    row["CharacterName"]?.Type != JTokenType.String ||
+                    row["purchased"]?.Type != JTokenType.Boolean)
+                    throw new InvalidDataException("캐릭터 이름 또는 구매 여부가 잘못됐습니다.");
+
+                string name = (string)row["CharacterName"];
+                if (string.IsNullOrWhiteSpace(name) || purchases.ContainsKey(name))
+                    throw new InvalidDataException($"비어 있거나 중복된 캐릭터 이름: '{name}'");
+
+                purchases.Add(name, (bool)row["purchased"]);
             }
         }
+        catch (FileNotFoundException)
+        {
+            CanChangePurchases = true; // 최초 실행: 기본 캐릭터 상태 유지
+            return;
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError($"[CharacterSelectionManager] 구매 기록을 적용하지 않았습니다: {exception.Message}");
+            return;
+        }
+
+        // 여기 도달했다면 모든 항목이 유효하다.
+        foreach (var character in characterList)
+        {
+            if (character != null && !string.IsNullOrEmpty(character.CharacterName) &&
+                purchases.TryGetValue(character.CharacterName, out bool purchased))
+                character.purchased = purchased;
+        }
+        CanChangePurchases = true;
+        RefreshPurchaseIcons();
     }
 
     public void ConfirmCharacter()
@@ -306,13 +326,47 @@ public class CharacterSelectionManager : MonoBehaviour
             Debug.LogWarning("[CharacterSelectionManager] Cannot confirm character because required data is missing.");
             return;
         }
+        if (!characterSelectionButton.characterInfo.purchased) 
+            return;
 
         PlayerStats.Instance.SetCharacterSelection(characterSelectionButton.characterInfo.Id, selectedTargetJob);
         //SaveLoadManager.Instance.SettingMode(1);//세 게임
     }
+    public void OnCharacterActionClicked()
+    {
+        var info = characterSelectionButton?.characterInfo;
+        if (info == null) return;
+
+        if (!info.purchased)
+        {
+            Purchase();
+            return;
+        }
+
+        ConfirmCharacter();
+    }
+    private void RefreshCharacterActionButton()
+    {
+        if (ConfirmButton == null) return;
+
+        var info = currentCharacterInfo;
+        var stats = PlayerStats.Instance;
+        bool show = info != null && stats != null &&
+                    (info.purchased ||
+                    (CanChangePurchases && stats.TryCanSpendGold(info.costPerLevel)));
+
+        ConfirmButton.SetActive(show);
+        if (!show || actionButtonLabel == null) return;
+
+        actionButtonLabel.text = info.purchased
+            ? confirmLabel.GetLocalizedString()
+            : purchaseLabel.GetLocalizedString(info.costPerLevel);
+    }
 
     public void ResetCharacters()
     {
+        if (!CanChangePurchases) 
+            return;
         if (characterList == null || characterList.Count == 0)
         {
             Debug.LogWarning("[CharacterSelectionManager] Cannot reset characters because character list is empty.");
@@ -349,21 +403,10 @@ public class CharacterSelectionManager : MonoBehaviour
             characterButtons[0].Selected();
         }
 
-        SaveCharacterData();
+        LoadScreenManager.Instance?.SavePlayerAction();
     }
     public void CancelCharacterSelection()
     {
         selectedTargetJob = null;
     }
-    [System.Serializable]
-    private class SaveDataWrapper<T>
-    {
-        public List<T> data;
-    }
-}
-[System.Serializable]
-public class CharacterSaveData
-{
-    public string CharacterName;
-    public bool purchased;
 }

@@ -13,17 +13,17 @@ public class AnotherPortal : MonoBehaviour
         if (other.CompareTag("Player") && !isChangingScene)
         {
             // 2. 코루틴을 시작
-            StartCoroutine(ChangeSceneAfterSaving());
+            ChangeSceneAfterSaving();
         }
     }
-    private IEnumerator ChangeSceneAfterSaving()
+    private void ChangeSceneAfterSaving()
     {
         if (isChangingScene)
-            yield break;
+            return;
         if (string.IsNullOrEmpty(MapName))
         {
             Debug.LogWarning("[AnotherPortal] MapName is empty. Scene change canceled.");
-            yield break;
+            return;
         }
         // 3. 씬 전환을 시작했다고 플래그를 설정 (중복 방지)
         isChangingScene = true;
@@ -44,12 +44,8 @@ public class AnotherPortal : MonoBehaviour
             if (MenuButtonController.Instance != null)
                 MenuButtonController.Instance.ScreenMessage(message);
 
-            yield break;
+            return;
         }
-
-        // 5. 저장이 완료될 때까지 잠시 대기 (다음 프레임까지)
-        // File.WriteAllText는 동기 방식이라 즉시 완료되지만, 안전을 위해 한 프레임 대기합니다.
-        yield return null;
 
         Debug.Log("저장 완료! " + MapName + " 씬으로 전환합니다.");
 
@@ -59,12 +55,12 @@ public class AnotherPortal : MonoBehaviour
         {
             isChangingScene = false;
             Debug.LogWarning($"[AnotherPortal] 씬 이동 요청이 접수되지 않았습니다: {MapName}");
-            yield break;
+            return;
         }
     }
       
     public void StartButton()
     {
-        StartCoroutine(ChangeSceneAfterSaving());
+        ChangeSceneAfterSaving();
     }
 }

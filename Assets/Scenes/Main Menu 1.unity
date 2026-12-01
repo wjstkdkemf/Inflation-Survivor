@@ -15999,9 +15999,9 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls:
-      - m_Target: {fileID: 557082424}
-        m_TargetAssemblyTypeName: LoadScreenManager, Assembly-CSharp
-        m_MethodName: CheckGameSaveData
+      - m_Target: {fileID: 1856908441}
+        m_TargetAssemblyTypeName: MenuButtonController, Assembly-CSharp
+        m_MethodName: StartGameFromTitle
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}

@@ -118,7 +118,7 @@ public class LoadScreenManager : MonoBehaviour
             const string message = "저장 데이터를 읽을 수 없습니다. 기존 저장은 유지됩니다.";
             Debug.LogWarning(message);
             if (LoadingManager.Instance != null)
-                LoadingManager.Instance.ShowNotice(message);
+                LoadingManager.Instance.ShowNotice("Notice_SlotUnreadable");
             return;
         }
 
@@ -137,7 +137,20 @@ public class LoadScreenManager : MonoBehaviour
             LoadingManager.Instance.LoadScene("Village");
         }
     }
+    public void SavePlayerAction()
+    {
+        // 현재 프로젝트는 슬롯 0 하나를 사용한다.
+        const int slot = 0;
 
+        bool TrySave()
+        {
+            var saves = SaveLoadManager.Instance;
+            return saves != null && saves.TrySaveGame(slot);
+        }
+
+        if (!TrySave())
+            LoadingManager.Instance?.ShowNotice("Notice_ActionSaveFailed", TrySave);
+    }
     private void OnApplicationQuit()
     {
         if (GameObject.FindGameObjectWithTag("Village") != null)

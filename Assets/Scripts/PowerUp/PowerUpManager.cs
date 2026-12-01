@@ -5,6 +5,7 @@ using TMPro;
 using System.Linq;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
+using UnityEditor.Localization.Platform.Android;
 
 public class PowerUpManager : MonoBehaviour
 {
@@ -35,9 +36,11 @@ public class PowerUpManager : MonoBehaviour
     [SerializeField]private TMP_Text beforeStat;
     [SerializeField]private TMP_Text afterStat;
     [SerializeField]private GameObject BuyButtons;
+    [SerializeField]private GameObject costObject;
     [SerializeField]private Image PowerUpIcon;
     [SerializeField]private GameObject statArrow;
     [SerializeField]private PlayerStats playerStats;
+    public void RefundPowerUp() => RefundPowerUpLevels();
 
     private PowerUpButton currentSelectedButton;
     public bool InGame;
@@ -216,13 +219,14 @@ public class PowerUpManager : MonoBehaviour
 
         currentSelectedButton.UpdateUI();
         UpdateDetailPanel(powerUp);
-        LoadScreenManager.Instance.ConfirmSelectionSave();
+        LoadScreenManager.Instance.SavePlayerAction();
 
         CheckLockStatus(); 
     }
 
-    public void RefundPowerUp()
+    private bool RefundPowerUpLevels()
     {
+        bool changed = false;
         foreach (var tier in powerUpTiers)
         {
             foreach (var powerUp in tier.tierPowerUps)
@@ -237,6 +241,7 @@ public class PowerUpManager : MonoBehaviour
                     PlayerStats.Instance.AddGold(amount);
                     
                     powerUp.CurrentLevel = 0;
+                    changed = true;
                 }
             }
         }
@@ -254,8 +259,13 @@ public class PowerUpManager : MonoBehaviour
         }
         
         CheckLockStatus();
+        return changed;
     }
-
+    public void OnRefundClicked()
+    {
+        if (RefundPowerUpLevels())
+            LoadScreenManager.Instance.SavePlayerAction();
+    }
 
     public void SetInfo(PowerUpButton button)
     {
@@ -287,16 +297,18 @@ public class PowerUpManager : MonoBehaviour
 
         int displayLevel = Mathf.Clamp(info.CurrentLevel, 0, info.upgradeValues.Length - 1);
         bool isMaxLevel = displayLevel >= info.upgradeValues.Length - 1;
-        bool canPurchase = TryGetPurchaseCost(info, out long cost) && !IsCurrentTierLocked();
-
+        bool IsCost = TryGetPurchaseCost(info, out long cost);
+        bool canPurchase =  IsCost && !IsCurrentTierLocked() &&
+                            playerStats != null && playerStats.TryCanSpendGold(cost);
         if (!isMaxLevel)
         {
-            costText.text = canPurchase ? cost.ToString() : "---";
+            costText.text = IsCost ? cost.ToString() : "---";
             //Statname.text = info.powerUpType.ToString();
             beforeStat.text = info.FormatValue(info.upgradeValues[displayLevel]);
             afterStat.text = info.FormatValue(info.upgradeValues[displayLevel + 1]);
             statArrow.SetActive(true);
             BuyButtons.SetActive(canPurchase);
+            costObject.SetActive(IsCost);
         }
         else
         {
@@ -306,6 +318,7 @@ public class PowerUpManager : MonoBehaviour
             afterStat.text = "";
             statArrow.SetActive(false);
             BuyButtons.SetActive(false);
+            costObject.SetActive(false);
         }
     }
 

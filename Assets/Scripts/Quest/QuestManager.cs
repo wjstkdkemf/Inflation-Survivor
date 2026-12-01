@@ -73,18 +73,26 @@ public class QuestManager : MonoBehaviour
     /// <summary>
     /// 현재 지역의 서브 퀘스트를 최대 개수(2개)까지 채웁니다.
     /// </summary>
-    public void FillSubQuests()
+    public bool FillSubQuests()
     {
+        int before = currentSubQuests.Count;
+        if (before >= 2) return false;
+
+        FillSubQuestsInMemory();
+        return currentSubQuests.Count > before;
+    }
+    public void FillSubQuestsInMemory()
+    {
+        var pool = questDatabase.Where(q => 
+        q.regionID == currentRegionID && 
+        !q.isMainQuest && 
+        !GameProgressManager.Instance.IsUnlocked(q.questID) &&
+        q.questID != recentlyClaimedQuestID &&
+        currentSubQuests.All(sq => sq.questID != q.questID) // 이미 진행 중인 퀘스트 제외
+        ).ToList();
+
         int needed = 2 - currentSubQuests.Count;
         if (needed <= 0) return;
-
-        var pool = questDatabase.Where(q => 
-            q.regionID == currentRegionID && 
-            !q.isMainQuest && 
-            !GameProgressManager.Instance.IsUnlocked(q.questID) &&
-            q.questID != recentlyClaimedQuestID &&
-            currentSubQuests.All(sq => sq.questID != q.questID) // 이미 진행 중인 퀘스트 제외
-            ).ToList();
 
         for (int i = 0; i < needed; i++)
         {
@@ -122,8 +130,6 @@ public class QuestManager : MonoBehaviour
         }
 
         recentlyClaimedQuestID = "";
-
-        SaveQuestData();
     }
 
     public void AssignRandomSubQuests(string regionID)
@@ -140,7 +146,6 @@ public class QuestManager : MonoBehaviour
         {
             currentMainQuest = new QuestProgressData { questID = questID, isCompleted = false };
             currentMainQuest.InitializeCounts(data.conditions.Count);
-            SaveQuestData();
         }
         else
         {
@@ -273,17 +278,29 @@ public class QuestManager : MonoBehaviour
 
         //GameProgressManager.Instance.Unlock($"Cleared_{data.questID}");
         if (!string.IsNullOrEmpty(data.unlockProgressID))
-        {
-            GameProgressManager.Instance.Unlock(data.unlockProgressID);
-        }
+            GameProgressManager.Instance.TryMarkUnlocked(data.unlockProgressID);
+            
         recentlyClaimedQuestID = quest.questID;
 
         if (quest == currentMainQuest)
+        {
             AdvanceMainQuest(data);
+        }
         else
+        {
             currentSubQuests.Remove(quest);
+            FillSubQuestsInMemory();
+        }
 
-        SaveLoadManager.Instance.SaveGame(SaveLoadManager.Instance.selectedIndex);
+        var saves = SaveLoadManager.Instance;
+        int slot = saves.selectedIndex;
+
+        if (!saves.TrySaveGame(slot))
+        {
+            LoadingManager.Instance?.ShowNotice(
+                "Notice_RewardSaveFailed",
+                () => saves != null && saves.TrySaveGame(slot));
+        }
     }
     private void AdvanceMainQuest(QuestDataSO completedQuest)
     {

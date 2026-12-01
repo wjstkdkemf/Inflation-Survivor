@@ -18,6 +18,7 @@ public class TeleportManager : MonoBehaviour
     [Header("플레이어 진행도")]
     private TeleportSaveData saveData; // 세이브 파일에서 불러온 실제 잠금 해제 현황
 
+    private bool canWriteTeleportSave;
     private List<TeleportPoint> teleportPoints;
     private string saveFilePath;
 
@@ -150,8 +151,7 @@ public class TeleportManager : MonoBehaviour
     }
     public void UnlockPoint(string pointID)
     {
-        if (string.IsNullOrEmpty(pointID))
-            return;
+        if (!canWriteTeleportSave || string.IsNullOrEmpty(pointID)) return;
 
         EnsureRuntimeData();
 
@@ -165,7 +165,8 @@ public class TeleportManager : MonoBehaviour
 
     public void SaveTeleportData(TeleportSaveData data)
     {
-        if (data == null) data = new TeleportSaveData();
+        if (!canWriteTeleportSave || data == null) return;
+        
         RepairTeleportSaveData(data);
         InitializeSaveFilePath();
 
@@ -175,41 +176,48 @@ public class TeleportManager : MonoBehaviour
         File.WriteAllText(saveFilePath, json);
         DevLog.Log("텔레포트 데이터 저장 완료.");
     }
-
-    // TeleportManager가 호출할 불러오기 함수
-    public TeleportSaveData LoadTeleportData()
+    private bool TryLoadTeleportData(out TeleportSaveData loaded)
     {
+        loaded = null;
         InitializeSaveFilePath();
 
-        if (File.Exists(saveFilePath))
+        try
         {
             string json = File.ReadAllText(saveFilePath);
-            TeleportSaveData data = null;
+            var root = Newtonsoft.Json.Linq.JObject.Parse(json);
+            var keys = root["unlockedPointKeys"] as Newtonsoft.Json.Linq.JArray;
+            var values = root["unlockedPointValues"] as Newtonsoft.Json.Linq.JArray;
 
-            try
+            if (keys == null || values == null || keys.Count != values.Count)
+                throw new InvalidDataException("텔레포트 해금 목록의 형식이 올바르지 않습니다.");
+
+            var seen = new HashSet<string>();
+            for (int i = 0; i < keys.Count; i++)
             {
-                data = JsonUtility.FromJson<TeleportSaveData>(json);
-            }
-            catch (System.Exception exception)
-            {
-                Debug.LogError($"[TeleportManager] Failed to parse teleport save data: {exception.Message}");
+                if (keys[i].Type != Newtonsoft.Json.Linq.JTokenType.String ||
+                    string.IsNullOrWhiteSpace((string)keys[i]) ||
+                    !seen.Add((string)keys[i]) ||
+                    values[i].Type != Newtonsoft.Json.Linq.JTokenType.Boolean)
+                    throw new InvalidDataException($"해금 목록의 {i}번째 항목이 올바르지 않습니다.");
             }
 
-            if (data == null)
-            {
-                Debug.LogWarning("[TeleportManager] Teleport save data is invalid. Creating new data.");
-                return new TeleportSaveData();
-            }
+            var data = JsonUtility.FromJson<TeleportSaveData>(json);
+            if (data == null || data.saveVersion > CurrentTeleportSaveVersion)
+                throw new InvalidDataException("읽을 수 없는 텔레포트 저장 버전입니다.");
 
             RepairTeleportSaveData(data);
-            DevLog.Log("텔레포트 데이터 로드 완료.");
-            return data;
+            loaded = data;
+            return true;
         }
-        else
+        catch (FileNotFoundException)
         {
-            // 세이브 파일이 없으면 새로 생성
-            DevLog.Log("세이브 파일 없음. 새 데이터 생성.");
-            return new TeleportSaveData();
+            loaded = new TeleportSaveData();
+            return true;
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError($"[TeleportManager] 해금 기록을 읽지 못해 원본을 보호합니다: {exception.Message}");
+            return false;
         }
     }
     private void SaveData()
@@ -220,8 +228,19 @@ public class TeleportManager : MonoBehaviour
 
     public void LoadData()
     {
-        saveData = LoadTeleportData();
-        RepairTeleportSaveData(saveData);
+        canWriteTeleportSave = false;
+
+        if (!TryLoadTeleportData(out var loaded))
+            return;
+
+        saveData = loaded;
+        canWriteTeleportSave = true;
+
+        foreach (var point in teleportPoints)
+        {
+            if (point != null)
+                UnlockPoint(point.teleportPointName);
+        }
     }
 
     private void RepairTeleportSaveData(TeleportSaveData data)
@@ -253,6 +272,7 @@ public class TeleportManager : MonoBehaviour
             File.Delete(saveFilePath);
         }
 
+        canWriteTeleportSave = true;
         SaveData();
         DevLog.Log("[TeleportManager] Teleport data reset for new game.");
     }

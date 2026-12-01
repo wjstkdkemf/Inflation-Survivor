@@ -35,7 +35,15 @@ public class CharacterScriptableObject : ScriptableObject
     public List<StatModifier> statModifiers;// 레벨업 보정치
 
     public int costPerLevel; // Base cost per level
-    public bool purchased;
+    [UnityEngine.Serialization.FormerlySerializedAs("purchased")]
+    [SerializeField] private bool initiallyPurchased;
+    private bool? runtimePurchased;
+    public bool InitiallyPurchased => initiallyPurchased;
+    public bool purchased
+    {
+        get => runtimePurchased ?? initiallyPurchased;
+        set => runtimePurchased = value;
+    }
 
     [Header("무기 이미지 정보")]
     public Vector3 weaponLocalPosition;

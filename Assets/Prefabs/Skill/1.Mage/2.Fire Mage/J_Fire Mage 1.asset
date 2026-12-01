@@ -20,12 +20,11 @@ MonoBehaviour:
   requirements:
   - requiredUpgrade: {fileID: 11400000, guid: 6546b45659e4e354c8c26712486b4c69, type: 2}
     requiredLevel: 5
-  - requiredUpgrade: {fileID: 11400000, guid: 2da50a5edc348de48bc4d5e21f2349e7, type: 2}
-    requiredLevel: 5
-  - requiredUpgrade: {fileID: 11400000, guid: 401aa8ade2484c74e8d2c0d803ddb9c1, type: 2}
-    requiredLevel: 5
+  - requiredUpgrade: {fileID: 11400000, guid: 2f2b62e60bd49984bbb699095af6c08d, type: 2}
+    requiredLevel: 2
   nextAbleJobs:
   - {fileID: 11400000, guid: 2f7dd74bc32742e4f91b068d2a37aff6, type: 2}
+  - {fileID: 11400000, guid: 814c9e4eb2de1794e9096448969303cf, type: 2}
   bannedUpgrades: []
   bonusUpgrades:
   - {fileID: 11400000, guid: cf3fceedde3442540af6cf25771cf2ac, type: 2}

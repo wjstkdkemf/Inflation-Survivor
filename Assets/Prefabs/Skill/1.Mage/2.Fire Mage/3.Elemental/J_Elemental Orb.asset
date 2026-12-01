@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cc3039e302c6bd74baad8b2bb39b7d06, type: 3}
   m_Name: J_Elemental Orb
   m_EditorClassIdentifier: 
-  jobName: Elemental
+  jobName: Elemental_Orb
   jobId: M_3_3
   description: 
   jobTier: 3

@@ -13,6 +13,7 @@ public class CharacterSelectionButton : MonoBehaviour, IPointerClickHandler
 
     private CharacterSelectionManager characterSelectionManager;
     private Button myButton;
+    public event System.Action Clicked;
 
     private void Awake()
     {
@@ -51,11 +52,8 @@ public class CharacterSelectionButton : MonoBehaviour, IPointerClickHandler
 
     public void Purchase()
     {
-        if (PlayerStats.Instance == null || characterInfo == null)
-            return;
-
-        if (PlayerStats.Instance.TrySpendGold(characterInfo.costPerLevel))
-            characterInfo.purchased = true;
+        if (characterSelectionManager != null)
+            characterSelectionManager.PurchaseCharacter(this);
     }
 
     public void Selected()
@@ -88,9 +86,10 @@ public class CharacterSelectionButton : MonoBehaviour, IPointerClickHandler
         if (!isActiveAndEnabled || eventData.button != PointerEventData.InputButton.Left)
             return;
         CacheComponents();
-        if (myButton != null && !myButton.isActiveAndEnabled)
+        if (myButton != null && (!myButton.isActiveAndEnabled || !myButton.IsInteractable()))
             return;
 
         Selected();
+        Clicked?.Invoke();
     }
 }

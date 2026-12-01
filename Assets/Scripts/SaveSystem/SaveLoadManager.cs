@@ -18,12 +18,15 @@ public class SaveLoadManager : MonoBehaviour
     private bool appliedBackup;
     private string recoveredSlotJson;
     private int recoveredSlotNumber;
+    private bool entryQuestsChanged;
+    public CharacterPurchaseData[] SessionPurchases { get; private set; }
 
     public void BeginSlotEntry()
     {
         slotEntryPending = true;
         appliedBackup = false;
         recoveredSlotJson = null;
+        entryQuestsChanged = false;
     }
 
     public bool TryCommitRecoveredSlot()
@@ -44,6 +47,18 @@ public class SaveLoadManager : MonoBehaviour
             Debug.LogException(exception);
             return false;
         }
+    }
+    public void MarkEntryQuestsChanged()
+    {
+        entryQuestsChanged = true;
+    }
+    public bool TrySaveEntryQuests(int slot)
+    {
+        if (!entryQuestsChanged) return true;
+        if (!TrySaveGame(slot)) return false;
+
+        entryQuestsChanged = false;
+        return true;
     }
 
     public bool FinishSlotEntry()
@@ -72,50 +87,69 @@ public class SaveLoadManager : MonoBehaviour
             DontDestroyOnLoad(gameObject);
         }
     }
-
     public void SaveGame(int slotNumber)
+    {
+        TrySaveGame(slotNumber);
+    }
+
+    public bool  TrySaveGame(int slotNumber)
     {
         if (!CanSaveGame())
         {
-            return;
+            return false;
         }
-
-        // Get save data from each manager.
-        string invJson = InventorySystem.InventoryController.instance.GetSaveData();
-        PowerUpSaveData powData = PowerUpManager.Instance.GetSaveData();
-        PlayerStatsData statsData = PlayerStats.Instance.GetSaveData();
-
-        // Create the main save data object.
-        GameSaveData saveData = new GameSaveData(invJson, powData, statsData);
-        saveData.progressJson = GameProgressManager.Instance.CaptureProgressJson();
-        saveData.questJson = QuestManager.Instance.CaptureQuestJson();
-        if (InventoryManager.Instance != null)
-            saveData.pendingInventoryItems = InventoryManager.Instance.GetPendingSaveData();
-        SaveDataMigrator.PrepareForSave(saveData);
-        DevLog.Log("Loading Inventory JSON: " + saveData.inventoryJson);
-        
-        // Serialize to JSON and save to PlayerPrefs.
-        string jsonData = JsonUtility.ToJson(saveData, true);
-        string saveKey = SaveSlotKey + slotNumber;
-        if (!SaveDataMigrator.TryReadGameSave(jsonData, out _))
+        try
         {
-            Debug.LogError("[SaveLoadManager] Invalid save candidate; existing slot and backup retained.");
-            return;
-        }
-        string previous = PlayerPrefs.GetString(saveKey, "");
-        if (!string.IsNullOrEmpty(previous) &&
-            SaveDataMigrator.TryReadGameSave(previous, out var oldData) && oldData.saveVersion == 2)
-        {
-            PlayerPrefs.SetString(saveKey + "_Previous", previous);
+            string invJson = InventorySystem.InventoryController.instance.GetSaveData();
+            PowerUpSaveData powData = PowerUpManager.Instance.GetSaveData();
+            PlayerStatsData statsData = PlayerStats.Instance.GetSaveData();
+
+            GameSaveData saveData = new GameSaveData(invJson, powData, statsData);
+            var characters = CharacterSelectionManager.Instance;
+            saveData.characterPurchases = characters != null ? characters.CapturePurchases() : SessionPurchases;
+            if (saveData.characterPurchases == null) return false;
+            saveData.progressJson = GameProgressManager.Instance.CaptureProgressJson();
+            saveData.questJson = QuestManager.Instance.CaptureQuestJson();
+            if (InventoryManager.Instance != null)
+                saveData.pendingInventoryItems = InventoryManager.Instance.GetPendingSaveData();
+            SaveDataMigrator.PrepareForSave(saveData);
+            DevLog.Log("Loading Inventory JSON: " + saveData.inventoryJson);
+            
+            string jsonData = JsonUtility.ToJson(saveData, true);
+            string saveKey = SaveSlotKey + slotNumber;
+            if (!SaveDataMigrator.TryReadGameSave(jsonData, out _))
+            {
+                Debug.LogError("[SaveLoadManager] Invalid save candidate; existing slot and backup retained.");
+                return false;
+            }
+            string previous = PlayerPrefs.GetString(saveKey, "");
+            if (!string.IsNullOrEmpty(previous) &&
+                SaveDataMigrator.TryReadGameSave(previous, out var oldData) && SaveDataMigrator.SupportsBackup(oldData.saveVersion))
+            {
+                PlayerPrefs.SetString(saveKey + "_Previous", previous);
+                PlayerPrefs.Save();
+            }
+            PlayerPrefs.SetString(saveKey, jsonData);
             PlayerPrefs.Save();
+            SessionPurchases = saveData.characterPurchases;
         }
-        PlayerPrefs.SetString(saveKey, jsonData);
-        PlayerPrefs.Save();
-
-        GameProgressManager.Instance.SaveProgress();
-        QuestManager.Instance.SaveQuestData();
-
+        catch (System.Exception exception)
+        {
+            Debug.LogException(exception);
+            return false;
+        }
+        try
+        {
+            GameProgressManager.Instance.SaveProgress();
+            QuestManager.Instance.SaveQuestData();
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogWarning($"[SaveLoadManager] 슬롯은 저장됐지만 보조 저장에 실패했습니다: {exception}");
+        }
+        
         DevLog.Log($"<color=green>[SaveLoadManager]</color> Game Saved to Slot {slotNumber}.");
+        return true;
     }
 
     public bool LoadGame(int slotNumber)
@@ -154,18 +188,33 @@ public class SaveLoadManager : MonoBehaviour
 
             PowerUpManager.Instance.LoadData(saveData.powerUpData);
             PlayerStats.Instance.LoadData(saveData.playerStatsData);
+            var characters = CharacterSelectionManager.Instance;
+            if (characters == null) return false;
+            if (saveData.saveVersion >= 3)
+                characters.ApplyPurchases(saveData.characterPurchases);
+            else
+                characters.LoadLegacyPurchases();
+            SessionPurchases = characters.CapturePurchases();
+            if (SessionPurchases == null) return false;
             if (InventoryManager.Instance != null)
             {
                 InventoryManager.Instance.LoadPendingSaveData(saveData.pendingInventoryItems);
                 InventoryManager.Instance.RestoreInventoryTo(InventorySystem.InventoryController.InventoryName);
             }
-            if (state == SlotState.Backup)
+            if (state == SlotState.Backup &&!GameProgressManager.Instance.TryRestoreProgressSnapshot(saveData.progressJson))
             {
-                if (!GameProgressManager.Instance.TryRestoreProgressSnapshot(saveData.progressJson) ||
-                    !QuestManager.Instance.TryRestoreQuestSnapshot(saveData.questJson))
+                return false;
+            }
+
+            if (saveData.saveVersion >= 2)
+            {
+                if (!QuestManager.Instance.TryRestoreQuestSnapshot(saveData.questJson))
                     return false;
             }
-            else QuestManager.Instance.LoadQuestData();
+            else
+            {
+                QuestManager.Instance.LoadQuestData();
+            }
             IsLoadingFromFile = true; // Set the flag
             appliedBackup = state == SlotState.Backup;
             if (appliedBackup)
@@ -185,6 +234,9 @@ public class SaveLoadManager : MonoBehaviour
 
     public void ClearAllDataForNewGame()
     {
+        var characters = CharacterSelectionManager.Instance;
+        if (characters != null) characters.ApplyPurchases(System.Array.Empty<CharacterPurchaseData>());
+        SessionPurchases = characters != null ? characters.CapturePurchases() : null;
         // Clear data in all managers for a fresh start.
         if (InventorySystem.InventoryController.instance != null) InventorySystem.InventoryController.instance.ClearAllInventories();
         if (InventoryManager.Instance != null)
@@ -316,7 +368,7 @@ public class SaveLoadManager : MonoBehaviour
             return SlotState.Valid;
         if (PlayerPrefs.HasKey(key + "_Previous") &&
             SaveDataMigrator.TryReadGameSave(PlayerPrefs.GetString(key + "_Previous"), out data) &&
-            data.saveVersion == 2)
+            SaveDataMigrator.SupportsBackup(data.saveVersion))
             return SlotState.Backup;
         data = null;
         return PlayerPrefs.HasKey(key) || PlayerPrefs.HasKey(key + "_InvalidBackup") ||

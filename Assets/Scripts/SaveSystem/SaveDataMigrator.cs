@@ -4,7 +4,9 @@ using System.Collections.Generic;
 
 public static class SaveDataMigrator
 {
-    public const int CurrentGameSaveVersion = 2;
+    public const int CurrentGameSaveVersion = 3;
+
+    public static bool SupportsBackup(int version) => version >= 2 && version <= CurrentGameSaveVersion;
 
     public static bool TryReadGameSave(string jsonData, out GameSaveData saveData)
     {
@@ -32,6 +34,19 @@ public static class SaveDataMigrator
                  !(JObject.Parse((string)root["questJson"])["activeSubQuests"] is JArray)))
                 return false;
 
+            if (version >= 3)
+            {
+                if (!(root["characterPurchases"] is JArray purchases) || purchases.Count == 0)
+                    return false;
+                var ids = new HashSet<int>();
+                foreach (var entry in purchases)
+                {
+                    if (!(entry is JObject row) || row["characterId"]?.Type != JTokenType.Integer ||
+                        (int)row["characterId"] < 0 || !ids.Add((int)row["characterId"]) ||
+                        row["purchased"]?.Type != JTokenType.Boolean)
+                        return false;
+                }
+            }
             saveData = JsonUtility.FromJson<GameSaveData>(jsonData);
         }
         catch (System.Exception exception)
@@ -73,7 +88,8 @@ public static class SaveDataMigrator
                     return false;
             }
         }
-        return true;
+        return  names.Contains(InventorySystem.InventoryController.InventoryName) &&
+                names.Contains(InventorySystem.InventoryController.HotBarInventoryName);
     }
 
     public static void PrepareForSave(GameSaveData saveData)

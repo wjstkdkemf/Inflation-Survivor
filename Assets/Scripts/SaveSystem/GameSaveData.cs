@@ -10,6 +10,7 @@ public class GameSaveData
     public string questJson;
     public PowerUpSaveData powerUpData;
     public PlayerStatsData playerStatsData;
+    public CharacterPurchaseData[] characterPurchases;
     public System.Collections.Generic.List<InventorySystem.ItemSaveData> pendingInventoryItems
         = new System.Collections.Generic.List<InventorySystem.ItemSaveData>();
 
@@ -21,4 +22,11 @@ public class GameSaveData
         powerUpData = powData;
         playerStatsData = statsData;
     }
+}
+
+[System.Serializable]
+public class CharacterPurchaseData
+{
+    public int characterId;
+    public bool purchased;
 }

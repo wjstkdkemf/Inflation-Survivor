@@ -12,16 +12,15 @@ public class QuestUIManager : MonoBehaviour
     {
         //RefreshAllQuestUI();
     }*/
+    private void OnEnable()
+    {
+        RefreshAllQuestUI();
+    }
 
     public void RefreshAllQuestUI()
     {
         if(!CheckNullComponent())
             return;
-        // 서브 퀘스트가 비어있으면 자동으로 채우기 시도
-        if (QuestManager.Instance.currentSubQuests.Count < subQuestSlots.Count)
-        {
-            QuestManager.Instance.FillSubQuests();
-        }
 
         var mainData = QuestManager.Instance.currentMainQuest;
         if (mainData != null)

@@ -91,6 +91,38 @@ MonoBehaviour:
     m_Key: Main_Inventory_Panel_Equipment
     m_Metadata:
       m_Items: []
+  - m_Id: 96003643922325515
+    m_Key: Notice_Confirm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325516
+    m_Key: Notice_RetrySave
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325520
+    m_Key: Notice_BackupRestored
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325521
+    m_Key: Notice_VillageReturnFailed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325522
+    m_Key: Notice_SceneReturn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325523
+    m_Key: Notice_SlotUnreadable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325524
+    m_Key: Notice_RewardSaveFailed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325525
+    m_Key: Notice_ActionSaveFailed
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

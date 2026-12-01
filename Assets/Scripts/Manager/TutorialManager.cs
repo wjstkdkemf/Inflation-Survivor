@@ -36,7 +36,7 @@ public class TutorialManager : MonoBehaviour
     public float pointerBounceHeight = 20f;
     [Header("듀토리얼 버튼 캐싱")]
     [SerializeField] private Button startButton;
-    [SerializeField] private Button characterButton;
+    [SerializeField] private CharacterSelectionButton characterCard;
     [SerializeField] private Button characterConfirmButton;
     [SerializeField] private Button forestZoneButton;
     [SerializeField] private Button forestPointButton;
@@ -65,6 +65,8 @@ public class TutorialManager : MonoBehaviour
 
     private Transform highlightedTarget;
     private Transform highlightedOriginalParent;
+    private CharacterSelectionButton highlightedCard;
+    private System.Action highlightedCardClickAction;
     private int highlightedOriginalSiblingIndex;
     private Button highlightedButton;
     private UnityEngine.Events.UnityAction highlightedButtonClickAction;
@@ -103,7 +105,6 @@ public class TutorialManager : MonoBehaviour
             Debug.LogWarning("[TutorialManager] GameProgressManager is missing.");
             return;
         }
-
         if (GameProgressManager.Instance.IsUnlocked("Tutorial"))
         {
             // 나 자신(스크립트)이 아니라, 나를 포함한 이 거대한 UI 오브젝트 덩어리 전체를 즉시 파괴!
@@ -236,7 +237,11 @@ public class TutorialManager : MonoBehaviour
                 highlightedTarget.SetSiblingIndex(highlightedOriginalSiblingIndex);
             }
         }
+        if (highlightedCard != null && highlightedCardClickAction != null)
+            highlightedCard.Clicked -= highlightedCardClickAction;
 
+        highlightedCard = null;
+        highlightedCardClickAction = null;
         highlightedTarget = null;
         highlightedOriginalParent = null;
         highlightedOriginalSiblingIndex = 0;
@@ -263,7 +268,7 @@ public class TutorialManager : MonoBehaviour
 
         yield return null;//1프레임 대기
 
-        yield return HighlightButtonAndWait(characterButton, "캐릭터를 눌러주세요!");
+        yield return HighlightCharacterCardAndWait(characterCard, "캐릭터를 눌러주세요!");
         yield return null;//1프레임 대기
 
         yield return HighlightButtonAndWait(characterConfirmButton, "캐릭터를 눌러주세요!");
@@ -447,6 +452,35 @@ public class TutorialManager : MonoBehaviour
         targetSlot.OnSlotClickedForTutorial += highlightedSlotClickAction;
 
         yield return new WaitUntil(() => isTargetClicked || targetSlot == null);
+
+        RestoreHighlightedTarget();
+    }
+    private IEnumerator HighlightCharacterCardAndWait(CharacterSelectionButton targetCard, string guideText)
+    {
+        if (targetCard == null)
+        {
+            Debug.LogWarning($"[TutorialManager] Tutorial target button is missing. Guide text: {guideText}");
+            yield break;
+        }
+
+        dialogText.text = guideText;
+
+        CaptureHighlightedTarget(targetCard.transform);
+        highlightedCard = targetCard;
+
+        // 타겟 버튼을 차단막(blockerPanel)의 자식으로 잠시 이동시켜서 화면 맨 위로 끌어올림!
+        targetCard.transform.SetParent(blockerPanel.transform);
+        targetCard.transform.SetAsLastSibling(); 
+
+        activeHighlightRoutine = StartCoroutine(HighlightAnimationRoutine(targetCard.transform));
+
+        // 버튼 클릭 이벤트 추적
+        bool isTargetClicked = false;
+        highlightedCardClickAction = () => isTargetClicked = true;
+        targetCard.Clicked += highlightedCardClickAction;
+
+        // 클릭할 때까지 무한 대기
+        yield return new WaitUntil(() => isTargetClicked || targetCard == null);
 
         RestoreHighlightedTarget();
     }

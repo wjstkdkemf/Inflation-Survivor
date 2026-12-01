@@ -26,8 +26,11 @@ public class ItemEnchanter : MonoBehaviour
     [SerializeField]private ItemUIEffectManager itemUIEffectManager;
     [SerializeField]private GameObject blockPanel;
 
+    private Coroutine pendingEnchant;
     private bool isEnchanting;
     private bool IsMax = false;
+
+    private void OnDisable() => CancelPendingEnchant();
 
     // 강화 레벨별 비용 (Key: 현재 레벨, Value: 다음 레벨로 가기 위한 비용)
     [System.Serializable]
@@ -159,7 +162,7 @@ public class ItemEnchanter : MonoBehaviour
     {
         if (!isEnchanting)
         {
-            StartCoroutine(EnchantRoutine());
+           pendingEnchant = StartCoroutine(EnchantRoutine());
         }
     }
     private IEnumerator EnchantRoutine()
@@ -174,12 +177,9 @@ public class ItemEnchanter : MonoBehaviour
             Debug.Log("[ItemEnchanter] Max level or no rule.");
             yield break;
         }
-
-        if (!PlayerStats.Instance.TrySpendGold(rule.cost))
-        {
-            Debug.LogWarning("[ItemEnchanter] Not enough gold.");
+        var stats = PlayerStats.Instance;
+        if (stats == null || stats.GoldAmount < rule.cost)
             yield break;
-        }
 
         isEnchanting = true;
         enchantButton.interactable = false;
@@ -190,6 +190,17 @@ public class ItemEnchanter : MonoBehaviour
         itemUIEffectManager?.OnEnhanceTry();
 
         yield return new WaitForSecondsRealtime(0.35f);
+        pendingEnchant = null;
+
+        if (enchantHoldItem == null || enchantHoldItem.GetIsNull() ||
+            !ReferenceEquals(currentItem, enchantHoldItem) ||
+            enchantHoldItem.GetEnhancementLevel() != currentLevel ||
+            stats == null || !stats.TrySpendGold(rule.cost))
+        {
+            ResetEnchantAttempt();
+            UpdateEnchantButton();
+            yield break;
+        }
 
         bool success = UnityEngine.Random.value <= rule.successChance;
 
@@ -207,16 +218,13 @@ public class ItemEnchanter : MonoBehaviour
             Debug.Log($"'{enchantHoldItem.GetItemType()}' enhancement failed.");
         }
 
-        LoadScreenManager.Instance.ConfirmSelectionSave();
+        LoadScreenManager.Instance.SavePlayerAction();
         InventoryEventSystem.RaiseSlotClicked(enchantHoldItem, enchantHoldItem.GetInventory());
 
-        enchantHoldItem = null;
-        isEnchanting = false;
+        ResetEnchantAttempt();
 
         UpdateEnchantButton();
         UpdateItemInfoDisplay();
-
-        blockPanel.SetActive(false);
     }
     private bool TryGetEnhancementRule(ItemGrade grade,int currentLevel, out EnhancementRule rule)
     {
@@ -235,5 +243,24 @@ public class ItemEnchanter : MonoBehaviour
         }
 
         return true;
+    }
+    private void ResetEnchantAttempt()
+    {
+        pendingEnchant = null;
+        enchantHoldItem = null;
+        isEnchanting = false;
+
+        if (blockPanel != null)
+            blockPanel.SetActive(false);
+    }
+
+    public void CancelPendingEnchant()
+    {
+        if (pendingEnchant == null)
+            return;
+
+        StopCoroutine(pendingEnchant);
+        ResetEnchantAttempt();
+        UpdateEnchantButton();
     }
 }

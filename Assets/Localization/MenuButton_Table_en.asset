@@ -94,6 +94,38 @@ MonoBehaviour:
     m_Localized: Equipment
     m_Metadata:
       m_Items: []
+  - m_Id: 96003643922325515
+    m_Localized: Confirm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325516
+    m_Localized: Retry Save
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325520
+    m_Localized: "The save could not be read. Your previous save was restored."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325521
+    m_Localized: "Could not return to the village. Start the game again to continue from your last save."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325522
+    m_Localized: "The next screen could not be loaded. You have been returned to the previous screen."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325523
+    m_Localized: "Your save could not be read. Your existing save has not been changed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325524
+    m_Localized: "You received your reward, but the game could not save. Please try saving again."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 96003643922325525
+    m_Localized: "Your changes were applied but could not be saved. Please try saving again."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

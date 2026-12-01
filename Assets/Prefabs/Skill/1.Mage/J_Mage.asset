@@ -24,5 +24,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: e73f627993aca9b44b81bc531e822e5d, type: 2}
   - {fileID: 11400000, guid: 8954f6f027505d24f883da0cb257efd3, type: 2}
   bannedUpgrades: []
-  bonusUpgrades: []
+  bonusUpgrades:
+  - {fileID: 11400000, guid: 2f2b62e60bd49984bbb699095af6c08d, type: 2}
   bonusChanceAmount: 50

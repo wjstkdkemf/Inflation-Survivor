@@ -38,19 +38,22 @@ public class GameProgressManager : MonoBehaviour
     }
 
     // 새로운 진행 상태 '깃발'을 등록합니다.
+    public bool TryMarkUnlocked(string progressID)
+    {
+        if (string.IsNullOrEmpty(progressID))
+            return false;
+
+        if (!unlockedProgress.Add(progressID))
+            return false;
+
+        Debug.Log($"Progress 달성: {progressID}");
+        return true;
+    }
+
     public void Unlock(string progressID)
     {
-        if (unlockedProgress.Contains(progressID))
-        {
-            Debug.Log($"Progress '{progressID}'는 이미 달성되었습니다.");
-            return;
-        }
-
-        unlockedProgress.Add(progressID);
-        Debug.Log($"Progress 달성: {progressID}");
-        
-        // 업적 달성 시 바로 저장하는 것도 좋은 방법입니다.
-        SaveProgress();
+        if (TryMarkUnlocked(progressID))
+            SaveProgress();
     }
     public void Dislock(string progressID)
     {

@@ -198,7 +198,8 @@ namespace InventorySystem
             if (GameObject.FindGameObjectWithTag("Village") != null)
             {
                 // 던전 진입 전 인벤토리 상태 복원
-                InventoryManager.Instance.LoadAllInventories("Current.json");
+                if (!InventoryManager.Instance.TryRestoreAllInventories("Current.json"))
+                    return;
 
                 // InventoryManager에 백업된 아이템(던전 획득 아이템)이 있다면 복원
                 InventoryManager.Instance.RestoreInventoryTo(InventoryName);
@@ -212,7 +213,8 @@ namespace InventorySystem
             else if (GameObject.FindGameObjectWithTag("GameScene") != null)
             {
                 // 장착 중인 아이템을 인벤토리나 클리어 목록으로 복사
-                InventoryManager.Instance.LoadAllInventories("Current.json");
+                if (!InventoryManager.Instance.TryRestoreAllInventories("Current.json", hotBarOnly: true))
+                    return;
                 InventoryManager.Instance.BeginDungeonInventoryTracking();
 
                 CopyEquippedItemsToInventory(HotBarInventoryName, ClearInventoryName);
@@ -315,27 +317,8 @@ namespace InventorySystem
         */
         public void LoadFromData(string jsonData)
         {
-            if (string.IsNullOrEmpty(jsonData))
-            {
-                Debug.LogWarning("Empty inventory save data.");
-                ClearAllInventories();
-                return;
-            }
-
-            if (!TryParseInventoryData(jsonData, out InventoryData itemData))
-            {
-                Debug.LogError("Inventory save data is corrupted. Keeping current inventory.");
-                return;
-            }
-
-            if (!TryBuildValidatedLoadPlan(itemData, out Dictionary<string, List<ItemSaveData>> loadPlan))
-            {
-                Debug.LogError("Inventory save data is invalid. Keeping current inventory.");
-                return;
-            }
-
-            ClearAllInventories();
-            ApplyLoadPlan(loadPlan);
+            if (!TryRestoreFromData(jsonData))
+                Debug.LogWarning("[InventoryController] 전체 인벤토리 복원에 실패했습니다.");
         }
         public bool TryRestoreFromData(string jsonData, bool hotBarOnly = false)
         {
@@ -363,7 +346,12 @@ namespace InventorySystem
 
                 if (!TryBuildValidatedLoadPlan(data, out var plan))
                     return false;
-
+                if  (!plan.ContainsKey(HotBarInventoryName) ||
+                    (!hotBarOnly && !plan.ContainsKey(InventoryName)))
+                {
+                    Debug.LogWarning("[InventoryController] 필수 인벤토리가 없어 복원을 중단합니다.");
+                    return false;
+                }
                 // 검증 과정에서 인벤토리나 아이템이 제외됐다면 적용하지 않는다.
                 if (plan.Count != data.inventories.Count)
                     return false;
@@ -377,7 +365,7 @@ namespace InventorySystem
                         return false;
                 }
 
-                ApplyLoadPlan(plan);
+                ApplyLoadPlan(plan, hotBarOnly);
 
                 // 추가 함수가 void이므로 실제 슬롯에 복원됐는지 확인한다.
                 foreach (var pair in plan)

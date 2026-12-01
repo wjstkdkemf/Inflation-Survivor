@@ -60,11 +60,14 @@ public class ItemInfoDisplay : MonoBehaviour
         InventoryEventSystem.OnSlotClicked += HandleSlotClick;
         LocalizationSettings.SelectedLocaleChanged += HandleLocaleChanged;
     }
-
     void OnDisable()
     {
         InventoryEventSystem.OnSlotClicked -= HandleSlotClick;
         LocalizationSettings.SelectedLocaleChanged -= HandleLocaleChanged;
+
+        var enchanter = ItemEnchanter.Instance;
+        if (enchanter != null)
+            enchanter.CancelPendingEnchant();
     }
 
     private void HandleLocaleChanged(UnityEngine.Localization.Locale locale)

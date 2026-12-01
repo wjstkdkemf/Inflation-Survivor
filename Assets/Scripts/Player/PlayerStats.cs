@@ -26,7 +26,7 @@ public class PlayerStats : MonoBehaviour
         if (amount <= 0)
             return;
 
-        goldAmount += amount;
+        goldAmount += Math.Min(amount, long.MaxValue - goldAmount);
         OnGoldChanged?.Invoke(goldAmount);
     }
 
@@ -40,6 +40,16 @@ public class PlayerStats : MonoBehaviour
 
         goldAmount -= cost;
         OnGoldChanged?.Invoke(goldAmount);
+        return true;
+    }
+    public bool TryCanSpendGold(long cost)
+    {
+        if (cost <= 0)
+            return true;
+
+        if (goldAmount < cost)
+            return false;
+
         return true;
     }
 
@@ -235,12 +245,14 @@ public class PlayerStats : MonoBehaviour
         currentXP = Math.Max(0L, currentXP);
         currentXP += Math.Min(gainedXP, long.MaxValue - currentXP);
 
+        int previousLevel = level;
+
         while (level < int.MaxValue && currentXP >= (long)Math.Ceiling(requiredXP))
         {
             LevelUp();
         }
 
-        if (PlayerStatsCalculate.Instance != null)
+        if (level != previousLevel && PlayerStatsCalculate.Instance != null)
             PlayerStatsCalculate.Instance.LevelUpBonus(level - 1);
 
         UpdateExpBar();

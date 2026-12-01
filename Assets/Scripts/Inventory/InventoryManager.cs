@@ -239,7 +239,7 @@ public class InventoryManager : MonoBehaviour
             return false;
         }
     }
-    public void LoadAllInventories(string fileName)
+    /*public void LoadAllInventories(string fileName)
     {
         if (InventoryController.instance == null)
         {
@@ -255,8 +255,11 @@ public class InventoryManager : MonoBehaviour
             string jsonData = File.ReadAllText(path);
 
             // InventoryController를 사용해 JSON 데이터로부터 인벤토리를 복원합니다.
-            InventoryController.instance.LoadFromData(jsonData);
-            //InventoryController.instance.CopyEquippedItemsToInventory("HotBar", "ClearInventory");
+            if (!InventoryController.instance.TryRestoreFromData(jsonData))
+            {
+                Debug.LogWarning($"[InventoryManager] 인벤토리 복원 실패: {path}");
+                return;
+            }
 
             DevLog.Log($"{path} 파일에서 모든 인벤토리를 불러왔습니다.");
         }
@@ -266,7 +269,7 @@ public class InventoryManager : MonoBehaviour
             // 저장 파일이 없으면 모든 인벤토리를 깨끗하게 비웁니다.
             InventoryController.instance.ClearAllInventories();
         }
-    }
+    }*/
     public bool TryRestoreAllInventories(string fileName, bool hotBarOnly = false)
     {
         var controller = InventoryController.instance;

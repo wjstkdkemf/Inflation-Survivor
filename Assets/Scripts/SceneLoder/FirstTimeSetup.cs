@@ -18,6 +18,8 @@ public class FirstTimeSetup : MonoBehaviour
         }
 
         Resolution[] resolutions = Screen.resolutions;
+        if (resolutions == null || resolutions.Length == 0)
+            return;
         
         int defaultResolutionIndex = resolutions.Length - 1; 
 
@@ -25,7 +27,7 @@ public class FirstTimeSetup : MonoBehaviour
         int savedFullScreenInt = PlayerPrefs.GetInt("FullscreenPreference", 1);
         bool isFullScreen = savedFullScreenInt == 1; 
 
-        if (savedResIndex >= resolutions.Length) 
+        if (savedResIndex < 0 || savedResIndex >= resolutions.Length)
         {
             savedResIndex = defaultResolutionIndex;
         }
@@ -34,23 +36,6 @@ public class FirstTimeSetup : MonoBehaviour
         
         Debug.Log("게임 부팅 완료: 저장된 해상도 및 오디오 적용됨");
     }
-    /*void Start()
-    {
-        if (!PlayerPrefs.HasKey(FirstTimeKey))
-        {
-            // First time running the game
-            RunFirstTimeSetup();
-
-            // Set the flag to indicate the game has been opened
-            PlayerPrefs.SetInt(FirstTimeKey, 1);
-            PlayerPrefs.Save(); // Save changes to PlayerPrefs
-        }
-        else
-        {
-            Debug.Log("Game has been opened before.");
-        }
-    }
-    */
     private void RunFirstTimeSetup()
     {
         GameManager.GetComponent<CharacterSelectionManager>().ResetCharacters();

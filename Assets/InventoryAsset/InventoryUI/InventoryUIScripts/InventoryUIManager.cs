@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using Unity.Profiling;
 
 namespace InventorySystem
 {
@@ -178,6 +179,12 @@ namespace InventorySystem
         private List<Vector2> AllSlotVectorPos = new List<Vector2>();
         private Dictionary<Vector2, GameObject> VectorPositionToSlotDict = new Dictionary<Vector2, GameObject>();
         private Dictionary<int, GameObject> positionToSlotDict = new Dictionary<int, GameObject>();
+        private readonly Queue<GameObject> preparedSlots = new Queue<GameObject>();
+
+        private static readonly ProfilerMarker ResizeMarker = new ProfilerMarker("InventoryUI.Resize");
+        private static readonly ProfilerMarker CreateSlotsMarker = new ProfilerMarker("InventoryUI.CreateSlots");
+        private static readonly ProfilerMarker UpdateItemsMarker = new ProfilerMarker("InventoryUI.UpdateItems");
+        private static readonly ProfilerMarker InstantiateSlotMarker = new ProfilerMarker("InventoryUI.InstantiateSlot");
 
         public void Awake()
         {
@@ -191,7 +198,6 @@ namespace InventorySystem
         {
             if (!TestSetup()) return;
 
-            UpdateInventoryUI();
             if (InventoryController.instance != null)
             {
                 UI = InventoryController.instance.GetUI();
@@ -256,16 +262,25 @@ namespace InventorySystem
 
             SetSaveInventory();
 
-            inventory.Resize(GetSlotCount());
-            
+            using (ResizeMarker.Auto())
+            {
+                inventory.Resize(GetSlotCount());
+            }
+                        
             InventoryUIReset();
 
-            createSlots();
+            using (CreateSlotsMarker.Auto())
+            {
+                createSlots();
+            }
             SetSlotOrder();
             ConfigureSlotTypes(); // 슬롯 타입 설정 함수 호출 추가
             ApplySlotImages();
             SetBackground();
-            UpdateInventory();
+            using (UpdateItemsMarker.Auto())
+            {
+                UpdateInventory();
+            }
             InitSlotEnterExitDict();
             BackgroundActivity();
             initializeTestItems();
@@ -367,7 +382,7 @@ namespace InventorySystem
 
         private void createSlots()
         {
-            InventoryUIReset();
+            //InventoryUIReset();
             InitSlotPressDict();
             InitMovePressDict();
             rectTransform = GetComponent<RectTransform>();
@@ -376,12 +391,21 @@ namespace InventorySystem
             Vector2 startPlacementPos = rectTransform.right;
 
             int rowCount = IsCustom ? slotIndices.Count : rows;
+            int maxCols = cols;
+
+            if (IsCustom)
+            {
+                maxCols = 0;
+                foreach (int count in slotIndices)
+                    maxCols = Mathf.Max(maxCols, count);
+            }
 
             for (int curRow = 0; curRow < rowCount; curRow++)
             {
                 int rowSlotCount = IsCustom ? slotIndices[curRow] : cols;
-                int maxCols = IsCustom ? Mathf.Max(slotIndices.ToArray()) : cols;
-                float centerOffsetX = IsCustom ? (maxCols - rowSlotCount) * slotGap.x * 0.5f : 0f;
+                float centerOffsetX = IsCustom
+                    ? (maxCols - rowSlotCount) * slotGap.x * 0.5f
+                    : 0f;
 
                 for (int curCol = 0; curCol < rowSlotCount; curCol++)
                 {
@@ -391,7 +415,10 @@ namespace InventorySystem
 
                     Vector2 placeMentPos = new Vector2(placeMentPosX, placeMentPosY);
 
-                    GameObject slotObjectInstance = Instantiate(slot, rectTransform);
+                    //GameObject slotObjectInstance = Instantiate(slot, rectTransform);
+                    GameObject slotObjectInstance = preparedSlots.Count > 0
+                                                    ? preparedSlots.Dequeue()
+                                                    : InstantiateSlot();
                     slotObjectInstance.GetComponent<RectTransform>().localPosition = placeMentPos;
                     slotObjectInstance.GetComponent<RectTransform>().sizeDelta = slotSize;
                     slotObjectInstance.GetComponent<Image>().sprite = SlotImage.regular;
@@ -860,25 +887,46 @@ namespace InventorySystem
         /// </summary>
         public bool TestSetup()
         {
-            if (!InventoryController.instance.checkUI(gameObject))
-            {
-                Debug.LogError("inventoryUIDict does not contain object, this can be caused by not initializing through InventoryController or not unpacking InventoryController. Destroying: " + gameObject.name);
-                Destroy(gameObject);
-                return false;
-            }
-            if (InventoryController.instance == null)
+            var controller = InventoryController.instance;
+
+            if (controller == null)
             {
                 Debug.LogError("Inventory Controller instance is null. Destroying inventory: " + inventoryName);
                 Destroy(gameObject);
                 return false;
             }
-            if (!InventoryController.instance.TestinventoryManagerObjSetup())
+        
+            if (!controller.checkUI(gameObject))
+            {
+                Debug.LogError("inventoryUIDict does not contain object, this can be caused by not initializing through InventoryController or not unpacking InventoryController. Destroying: " + gameObject.name);
+                Destroy(gameObject);
+                return false;
+            }
+
+            if (!controller.TestinventoryManagerObjSetup())
             {
                 Debug.LogError("Inventory object setup is incorrect. Destroying inventory: " + inventoryName);
                 Destroy(gameObject);
                 return false;
             }
             return true;
+        }
+        public void PrepareSlotInstances()
+        {
+            // 이미 열린 UI의 슬롯은 다시 준비하지 않는다.
+            if (gameObject.activeInHierarchy || slot == null) return;
+
+            int needed = GetSlotCount() - preparedSlots.Count;
+            for (int i = 0; i < needed; i++)
+                preparedSlots.Enqueue(InstantiateSlot());
+        }
+
+        private GameObject InstantiateSlot()
+        {
+            using (InstantiateSlotMarker.Auto())
+            {
+                return Instantiate(slot, transform);
+            }
         }
         /// <summary>
         /// Connects the button press and position values.

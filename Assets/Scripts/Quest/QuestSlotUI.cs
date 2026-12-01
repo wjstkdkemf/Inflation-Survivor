@@ -59,6 +59,9 @@ public class QuestSlotUI : MonoBehaviour
     private void OnDisable()
     {
         LocalizationSettings.SelectedLocaleChanged -= HandleLocaleChanged;
+
+        if(rewardEffectObject != null)
+            rewardEffectObject.SetActive(false);
     }
 
     private void HandleLocaleChanged(Locale locale)
@@ -230,17 +233,9 @@ public class QuestSlotUI : MonoBehaviour
         if (rewardEffectObject != null)
         {
             rewardEffectObject.SetActive(true);
-        }
-        // 연출 시간만큼 대기
-        yield return new WaitForSeconds(effectDuration);
-
-        if (rewardEffectObject != null)
-        {
+            yield return new WaitForSecondsRealtime(effectDuration);
             rewardEffectObject.SetActive(false);
         }
-
-        // 새 퀘스트 자동 할당 시도
-        QuestManager.Instance.FillSubQuests();
 
         // UI 갱신
         if (uiManager != null)

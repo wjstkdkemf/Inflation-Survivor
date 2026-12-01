@@ -24,7 +24,7 @@ public class LoadingManager : MonoBehaviour
     private bool lastLoadSucceeded; // 방금 끝난 한 번의 씬 로딩 결과.
     public bool IsFailureRecovery { get; private set; } // 두 번째 LoadSequence() 동안만 true. 마을 Setup이 이 값을 보고 정산·자동 저장을 건너뜀.
     private string returnSceneName;
-    private string pendingFailureMessage;
+    private string pendingFailureKey;
 
     private void Awake()
     {
@@ -66,7 +66,7 @@ public class LoadingManager : MonoBehaviour
 
         returnSceneName = SceneManager.GetActiveScene().name;
         PreviousSceneName = returnSceneName;
-        pendingFailureMessage = null;
+        pendingFailureKey = null;
 
         StartCoroutine(LoadWithRecovery(sceneName));
         return true;
@@ -96,46 +96,67 @@ public class LoadingManager : MonoBehaviour
 
             yield return LoadSequence(destination);
 
-            if (lastLoadSucceeded && isSlotEntry && saves != null && saves.FinishSlotEntry())
+            if (lastLoadSucceeded && isSlotEntry && saves != null)
             {
-                const string backupNotice = "저장 데이터를 읽지 못해 이전 저장본으로 복구했습니다.";
-                ShowNotice(backupNotice);
+                bool restoredBackup = saves.FinishSlotEntry();
+                int slot = saves.selectedIndex;
+
+                if (!saves.TrySaveEntryQuests(slot))
+                {
+                    ShowNotice("Notice_ActionSaveFailed",
+                        () => saves != null && saves.TrySaveEntryQuests(slot));
+                }
+                else if (restoredBackup)
+                {
+                    ShowNotice("Notice_BackupRestored");
+                }
             }
 
-            if (lastLoadSucceeded || pendingFailureMessage == null)
+            if (lastLoadSucceeded || pendingFailureKey == null)
                 yield break;
 
-            bool canRecover =
-                (returnSceneName == "Main Menu 1" && destination == "Village") ||
-                (returnSceneName == "Village" && destination == "GameplayScene");
-
-            if (!canRecover)
+            string recoveryScene;
+            if (returnSceneName == "GameplayScene" && destination == "Village")
+            {
+                recoveryScene = "Main Menu 1";
+                pendingFailureKey =
+                    "Notice_VillageReturnFailed";
+            }
+            else if (isSlotEntry ||
+                    (returnSceneName == "Village" && destination == "GameplayScene"))
+            {
+                recoveryScene = returnSceneName;
+            }
+            else
+            {
                 yield break;
+            }
 
             PreviousSceneName = SceneManager.GetActiveScene().name;
             IsFailureRecovery = true;
 
-            yield return LoadSequence(returnSceneName);
+            yield return LoadSequence(recoveryScene);
 
             if (!lastLoadSucceeded)
             {
-                pendingFailureMessage = null;
-                Debug.LogError($"[LoadingManager] 출발 씬 복귀 실패: {returnSceneName}");
+                pendingFailureKey = null;
+                Debug.LogError($"[LoadingManager] 복구 씬 진입 실패: {recoveryScene}");
                 yield break;
             }
-            if (returnSceneName == "Main Menu 1" && Time.timeScale == 0f &&
+
+            if (recoveryScene == "Main Menu 1" && Time.timeScale == 0f &&
                 (GameManager.Instance == null || !GameManager.Instance.Pause))
             {
                 Time.timeScale = 1f;
             }
-            string message = pendingFailureMessage;
-            pendingFailureMessage = null;
+            string messageKey = pendingFailureKey;
+            pendingFailureKey = null;
 
-            if (!string.IsNullOrEmpty(message))
+            if (!string.IsNullOrEmpty(messageKey))
             {
-                ShowNotice(message);
+                ShowNotice(messageKey);
             }
-            // 복귀 성공. pendingFailureMessage는 다음 단계에서 안내창이 소비한다.
+            // 복귀 성공. pendingFailureKey는 다음 단계에서 안내창이 소비한다.
         }
         finally
         {
@@ -143,12 +164,12 @@ public class LoadingManager : MonoBehaviour
             isLoading = false;
         }
     }
-    public void ShowNotice(string message)
+    public void ShowNotice(string messageKey, System.Func<bool> onRetry = null)
     {
         if (failureNoticePrefab != null)
-            Instantiate(failureNoticePrefab).Show(message);
+            Instantiate(failureNoticePrefab).Show(messageKey, onRetry);
         else
-            Debug.LogError($"[LoadingManager] 안내창 프리팹 누락: {message}");
+            Debug.LogError($"[LoadingManager] 안내창 프리팹 누락: {messageKey}");
     }
 
     private IEnumerator LoadSequence(string sceneName)
@@ -280,7 +301,7 @@ public class LoadingManager : MonoBehaviour
 
             if (initializationError != null)
             {
-                pendingFailureMessage = "화면을 불러오지 못해 이전 화면으로 돌아왔습니다.";
+                pendingFailureKey = "Notice_SceneReturn";
                 if (loadingText != null)
                     loadingText.text = $"초기화 실패\n{initializationError}";
 

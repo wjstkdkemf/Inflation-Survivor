@@ -7,6 +7,7 @@ public class VillageSceneSetup : MonoBehaviour, ISceneInitializer
     public string InitializationError { get; private set; }
     public AudioClip MainBGM;
     public QuestUIManager questUIManager;
+    [SerializeField] private InventoryUIManager[] inventoryUIsToPrepare;
     public IEnumerator Initialize()
     {
         InitializationSucceeded = false;
@@ -46,6 +47,13 @@ public class VillageSceneSetup : MonoBehaviour, ISceneInitializer
         if (!string.IsNullOrEmpty(InitializationError))
         {
             yield break;
+        }
+        foreach (var inventoryUI in inventoryUIsToPrepare)
+        {
+            if (inventoryUI == null) continue;
+
+            inventoryUI.PrepareSlotInstances();
+            yield return null;
         }
         if (AudioManager.Instance != null)
         {
@@ -95,9 +103,12 @@ public class VillageSceneSetup : MonoBehaviour, ISceneInitializer
 
         Resources.UnloadUnusedAssets();
 
-        if (questUIManager != null) questUIManager.RefreshAllQuestUI();
-        if (TutorialManager.Instance != null) TutorialManager.Instance.CheckTutorial();
-
+        if (QuestManager.Instance != null && QuestManager.Instance.FillSubQuests())
+            SaveLoadManager.Instance.MarkEntryQuestsChanged();
+        if (questUIManager != null)
+            questUIManager.RefreshAllQuestUI();
+        if (TutorialManager.Instance != null)
+            TutorialManager.Instance.CheckTutorial();
 
         yield return new WaitForSeconds(0.5f); // 연출용 딜레이
         InitializationError = null;

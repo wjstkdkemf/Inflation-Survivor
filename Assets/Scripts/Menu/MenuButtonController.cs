@@ -101,4 +101,15 @@ public class MenuButtonController : MonoBehaviour
             warningPanel.ShowMessage(message, 5.0f);
         }
     }
+    public void StartGameFromTitle()
+    {
+        var manager = LoadScreenManager.Instance;
+        if (manager == null)
+        {
+            Debug.LogError("[Title] 게임 시작에 필요한 LoadScreenManager가 없습니다.");
+            return;
+        }
+
+        manager.CheckGameSaveData();
+    }
 }

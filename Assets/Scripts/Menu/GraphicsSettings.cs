@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
-using System.Linq;
 
 public class GraphicsSettings : MonoBehaviour
 {
@@ -26,7 +25,19 @@ public class GraphicsSettings : MonoBehaviour
         }
         resolutions = Screen.resolutions;
 
-        resolutionDropDown.ClearOptions();
+        bool isFullScreen = PlayerPrefs.GetInt("FullscreenPreference", 1) == 1;
+        if (fullScreenToggle != null)
+            fullScreenToggle.SetIsOnWithoutNotify(isFullScreen);
+
+        if (resolutions == null || resolutions.Length == 0)
+        {
+            if (resolutionDropDown != null)
+            {
+                resolutionDropDown.ClearOptions();
+                resolutionDropDown.interactable = false;
+            }
+            return;
+        }
 
         List<string> options = new List<string>();
         int defaultResolutionIndex = 0;
@@ -42,31 +53,27 @@ public class GraphicsSettings : MonoBehaviour
                 defaultResolutionIndex = i;
             }
         }
-        resolutionDropDown.AddOptions(options);
-
         int savedResIndex = PlayerPrefs.GetInt("ResolutionPreference", defaultResolutionIndex);
-        
-        int savedFullScreenInt = PlayerPrefs.GetInt("FullscreenPreference", 1);
-        bool isFullScreen = savedFullScreenInt == 1; 
-        
+        if (savedResIndex < 0 || savedResIndex >= resolutions.Length)
+            savedResIndex = defaultResolutionIndex;
 
-        resolutionDropDown.value = savedResIndex;
-        resolutionDropDown.RefreshShownValue();
-        
-        if (fullScreenToggle != null) 
+        if (resolutionDropDown != null)
         {
-            fullScreenToggle.isOn = isFullScreen;
+            resolutionDropDown.ClearOptions();
+            resolutionDropDown.AddOptions(options);
+            resolutionDropDown.SetValueWithoutNotify(savedResIndex);
+            resolutionDropDown.RefreshShownValue();
         }
-        if(savedResIndex < resolutions.Count())
-            Screen.SetResolution(resolutions[savedResIndex].width, resolutions[savedResIndex].height, isFullScreen);
-        else
-            Screen.SetResolution(resolutions[0].width, resolutions[0].height, isFullScreen);
+        Resolution selected = resolutions[savedResIndex];
+        Screen.SetResolution(selected.width, selected.height, isFullScreen);
 
     }
 
     public void SetResolution(int resolutionIndex)
     {
-        if (Application.isMobilePlatform) return;
+        if (Application.isMobilePlatform || resolutions == null ||
+            resolutionIndex < 0 || resolutionIndex >= resolutions.Length)
+            return;
 
         Resolution resolution = resolutions[resolutionIndex];
 
